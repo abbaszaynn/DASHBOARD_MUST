@@ -16,7 +16,7 @@ import {
   SidebarFooter,
 } from "@/components/ui/sidebar";
 
-import { Home, TrendingUp, Flag, Users, FileText, ShieldCheck, Activity, Lock, Gavel, Scale, Database, Drama, Network } from "lucide-react";
+import { Home, TrendingUp, Flag, Users, FileText, ShieldCheck, Activity, Lock, Gavel, Scale, Database, Drama, Network, Stamp, Building2 } from "lucide-react";
 import { UserNav } from "@/components/user-nav";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +42,8 @@ const navSections = [
     label: "Casework",
     items: [
       { href: "/review-queue", icon: Gavel, label: "Review Queue" },
+      { href: "/sanctions", icon: Stamp, label: "Authority Sanction" },
+      { href: "/referrals", icon: Building2, label: "Department Action" },
       { href: "/flagged-content", icon: Flag, label: "Flagged Content" },
     ],
   },

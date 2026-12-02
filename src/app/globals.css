@@ -170,6 +170,74 @@
   unicode-bidi: isolate;
 }
 
+/* Printing a case report: only the report itself, in black on white, so it can
+   be filed or produced in court without the dashboard around it. */
+@media print {
+  body {
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+    color: #000 !important;
+    background: transparent !important;
+    border-color: #bbb !important;
+    box-shadow: none !important;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+}
+
+/* Downloaded PDFs: the same document components, re-themed as paper. The
+   dashboard palette is redefined here so every hsl(var(--x)) inside resolves
+   to ink-on-white, and the pale status tints are darkened to stay legible. */
+.pdf-paper {
+  --background: 0 0% 100%;
+  --foreground: 222 22% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 22% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 22% 11%;
+  --primary: 221 65% 36%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 14% 94%;
+  --secondary-foreground: 222 22% 11%;
+  --muted: 220 14% 96%;
+  --muted-foreground: 220 9% 36%;
+  --accent: 220 14% 94%;
+  --accent-foreground: 222 22% 11%;
+  --destructive: 0 72% 42%;
+  --border: 220 13% 82%;
+  --input: 220 13% 82%;
+  background: #fff;
+  color: hsl(var(--foreground));
+  font-size: 15px;
+}
+.pdf-paper article {
+  max-width: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  background: #fff !important;
+}
+/* Fixed A4 layout whatever the window width the export was started from. */
+.pdf-paper .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pdf-paper .sm\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pdf-paper .sm\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pdf-paper .text-sky-400 { color: #0369a1 !important; }
+.pdf-paper .text-violet-400 { color: #6d28d9 !important; }
+.pdf-paper .text-emerald-500 { color: #047857 !important; }
+.pdf-paper .text-amber-500 { color: #b45309 !important; }
+
 /* Custom Scrollbar for Webkit */
 ::-webkit-scrollbar {
   width: 8px;

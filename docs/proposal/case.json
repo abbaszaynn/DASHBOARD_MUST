@@ -1,0 +1,81 @@
+{
+  "collected": "10 Sep and 22 Oct 2026",
+  "primary": {
+    "post": {
+      "page": "Pamir Times (public news page)",
+      "date": "18 Oct 2026",
+      "category": "neutral",
+      "confidence": "94.4",
+      "original": "60 Women from Hunza and Ghizer Receive Cosmetology Training",
+      "rtl": false,
+      "translation": "The Shams Cosmetology Institute has trained 60 women from Hunza and Ghizer with KADO, in free vocational training to help them reach economic independence."
+    },
+    "comment": {
+      "author": "Commenter (name withheld)",
+      "date": "18 Oct 2026",
+      "language": "Roman Urdu",
+      "original": "Bay perdah orat sheatan ki maa Hoti hai",
+      "rtl": false,
+      "translation": "“An unveiled woman is the mother of Satan.”"
+    },
+    "passed": {
+      "count": 13,
+      "examples": [
+        "Good work.",
+        "Excellent",
+        "Most welcome"
+      ]
+    },
+    "verdict": {
+      "category": "offensive",
+      "confidence": "76.2"
+    },
+    "facts": [
+      [
+        "District",
+        "Hunza (assigned to the page)"
+      ],
+      [
+        "Commenter",
+        "Public profile. Name withheld here"
+      ],
+      [
+        "Thread",
+        "1 of 14 comments flagged"
+      ],
+      [
+        "Legal basis",
+        "Not yet mapped. The officer decides; no citation is invented"
+      ],
+      [
+        "Status",
+        "Open, review queue case #48"
+      ]
+    ],
+    "footnote": "Captured 22 Oct 2026 from a public Pamir Times post of 18 Oct 2026. Comment translated by Zircon Logics. Facebook does not show where a commenter lives, so the district is the page's, not the person's.",
+    "notes": "A positive local story about women's vocational training draws one misogynistic comment. Out of 14 comments the model flags exactly that one. It labels it 'offensive'; an officer may judge it gender-based hate. The legal mapping agent matches English keywords only, so it says 'not yet mapped' rather than guess. Building the Urdu and Roman Urdu keyword list is funded in Stage 2."
+  },
+  "contrast": {
+    "intro": "The model rated both comments below as “hate” at about 93%. One is sectarian hate. The other is a parents’ protest about missing teachers. An officer can tell them apart. On GB content, the model cannot yet do so reliably.",
+    "cards": [
+      {
+        "outcome": "confirm",
+        "model": "hate 93.6%",
+        "verdict": "Officer should confirm",
+        "urdu": "ٹھوک کر رکھا ہوا ہے بے غیرت طلقائی ناصبیوں کو یمنیوں نے …  احمق سمجھتے تھے۔ یمن کے معصوم عوام پر آگ کے پہاڑ گرا کر پھر سے کٹھ پتلی حکومت قائم کرلیں گے…",
+        "english": "“The Yemenis have given the shameless Tulaqa’i Nasibis a beating… The fools thought that raining fire on Yemen’s innocents would install a puppet government again.”",
+        "reason": "“Nasibi” and “Tulaqa” are sectarian slurs aimed at a whole religious group. Refer for legal review under PPC 153-A (promoting enmity between groups)."
+      },
+      {
+        "outcome": "dismiss",
+        "model": "hate 93.2%",
+        "verdict": "Officer should dismiss",
+        "urdu": "واہ رے نظام! واہ رے حکمران! … زیرِ نظر تصویر لشی تھنگ، روندو کے معصوم طلبہ کی ہے، جو اساتذہ کی عدم دستیابی کے باعث بستے اٹھا کر سڑکوں پر نکل آئے ہیں۔",
+        "english": "“What a system! What rulers! … The picture shows the students of Lashi Thang, Roundu, out on the road with their school bags because there are no teachers.”",
+        "reason": "Anger at officials, but no group is targeted. The model is wrong. Dismissing it means no record is kept against a citizen for a lawful complaint."
+      }
+    ],
+    "footnote": "Left: public post on the page of writer Ali Akbar Natiq, captured 10 Sep 2026. Right: Daily K2 (Gilgit), captured 22 Oct 2026. Both are open in the review queue (cases #26 and #43); the outcomes are those an officer would be expected to reach. Names withheld.",
+    "notes": "This is the core governance argument. The classifier was trained on general data and has not been validated on Gilgit-Baltistan content. In the October 2026 collection from two GB news pages, several high-confidence flags were ordinary criticism of officials. That is why Stage 1 measures accuracy on the Department's own content before scale-up, and why no case leaves the queue without an officer's decision."
+  }
+}

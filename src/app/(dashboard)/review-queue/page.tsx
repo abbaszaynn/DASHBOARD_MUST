@@ -18,6 +18,7 @@ import { format } from "date-fns";
 import { api, ReviewQueueItem } from "@/lib/api";
 import { isArabicScript } from "@/lib/utils";
 import ReviewQueueDetailsSheet from "./components/review-queue-details-sheet";
+import { StageBadge } from "@/components/cases/case-stage";
 
 const categoryBadgeVariant = (category: string) => {
   switch (category?.toLowerCase()) {
@@ -168,13 +169,22 @@ export default function ReviewQueuePage() {
               ))
             ) : items.length > 0 ? (
               items.map((item) => {
-                const realMatches = item.legal_matches?.filter((m) => m.id !== "unmapped") ?? [];
+                // Offences the text itself points to; category-only and removal-only
+                // suggestions are shown in the case, not counted as a match here.
+                const matched = (item.legal_matches ?? []).filter(
+                  (m) => m.kind === "offence" && m.basis === "keywords"
+                );
+                const hasAny = (item.legal_matches ?? []).some((m) => m.id !== "unmapped");
                 return (
                   <TableRow key={item.id} className="cursor-pointer" onClick={() => handleRowClick(item)}>
                     <TableCell>
-                      <Badge variant="outline" className={priorityBadgeClass(item.priority)}>
-                        {item.priority.toUpperCase()}
-                      </Badge>
+                      {item.status === "closed" ? (
+                        <StageBadge stage={item.stage} />
+                      ) : (
+                        <Badge variant="outline" className={priorityBadgeClass(item.priority)}>
+                          {item.priority.toUpperCase()}
+                        </Badge>
+                      )}
                     </TableCell>
                     {/* truncate needs a block child inside a table cell - on the
                         <td> itself it is ignored and the text overflows instead. */}
@@ -194,12 +204,15 @@ export default function ReviewQueuePage() {
                     <TableCell>{item.confidence?.toFixed(0)}%</TableCell>
                     <TableCell>{item.platform}</TableCell>
                     <TableCell>
-                      {realMatches.length > 0 ? (
-                        <Badge variant="outline" className="gap-1">
-                          <Scale className="h-3 w-3" /> {realMatches.length}
+                      {matched.length > 0 ? (
+                        <Badge variant="outline" className="gap-1 whitespace-nowrap font-mono text-[11px]">
+                          <Scale className="h-3 w-3" /> {matched.map((m) => m.section).slice(0, 2).join(" · ")}
+                          {matched.length > 2 && ` +${matched.length - 2}`}
                         </Badge>
                       ) : (
-                        <span className="text-xs text-muted-foreground italic">Unmapped</span>
+                        <span className="text-xs italic text-muted-foreground">
+                          {hasAny ? "Reviewer to assess" : "—"}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell>

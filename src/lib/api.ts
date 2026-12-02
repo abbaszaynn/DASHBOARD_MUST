@@ -116,6 +116,8 @@ export interface FlaggedItem {
     confidence: number;
     language: string;
     timestamp: string;
+    username?: string | null;
+    platform?: string | null;
 }
 
 export interface FlaggedResponse {
@@ -135,6 +137,11 @@ export interface ScrapeResponse {
 
 export interface LegalMatch {
     id: string;
+    kind?: 'offence' | 'removal';
+    basis?: 'keywords' | 'category' | 'online';
+    preselect?: boolean;
+    department?: string;
+    requires_sanction?: boolean;
     law: string | null;
     section: string | null;
     title: string | null;
@@ -209,20 +216,13 @@ export interface ReviewQueueItem {
     sarcasm_score: number | null;
     sarcasm_flag: number;
     legal_matches: LegalMatch[];
+    stage: CaseStage;
 }
 
 export interface ReviewQueueResponse {
     error: boolean;
     total: number;
     data: ReviewQueueItem[];
-}
-
-export interface DecisionResponse {
-    error: boolean;
-    message?: string;
-    review_queue_id?: number;
-    status?: string;
-    decision?: string;
 }
 
 export interface DistrictStat {
@@ -556,27 +556,61 @@ export const api = {
         }
     },
 
-    decideReviewQueueItem: async (
-        reviewQueueId: number,
-        decision: 'confirm_violation' | 'dismiss' | 'escalate_external',
-        decided_by?: string,
-        notes?: string
-    ): Promise<DecisionResponse> => {
+    // --- Case workflow: review -> report -> sanction -> referral -> closure ---
+
+    getCases: async (stage?: CaseStage): Promise<StatsResponse<CaseListItem>> => {
         try {
-            const response = await fetch(`${API_BASE_URL}/review-queue/${reviewQueueId}/decision`, {
-                method: 'POST',
-                headers: authHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ decision, decided_by, notes }),
-            });
-            const raw = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-            if (!response.ok) {
-                return { error: true, message: (raw.message as string) || `Decision failed (${response.status})` };
-            }
-            return raw as unknown as DecisionResponse;
+            const q = stage ? `?stage=${stage}` : '';
+            const response = await fetch(`${API_BASE_URL}/cases${q}`, { headers: authHeaders() });
+            const data = await response.json().catch(() => null);
+            return response.ok && data ? data : { error: true, data: [] };
+        } catch {
+            return { error: true, data: [] };
+        }
+    },
+
+    getCaseDossier: async (caseId: number): Promise<CaseDossier | { error: true; message: string }> => {
+        try {
+            const response = await fetch(`${API_BASE_URL}/cases/${caseId}`, { headers: authHeaders() });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data) return { error: true, message: data?.message || `Could not load case ${caseId}.` };
+            return data as CaseDossier;
         } catch {
             return { error: true, message: 'Could not reach the backend.' };
         }
     },
+
+    getWorkflowSummary: async (): Promise<WorkflowCounts | null> => {
+        try {
+            const response = await fetch(`${API_BASE_URL}/cases/summary`, { headers: authHeaders() });
+            const data = await response.json().catch(() => null);
+            return response.ok && data ? (data.counts as WorkflowCounts) : null;
+        } catch {
+            return null;
+        }
+    },
+
+    reviewCase: (caseId: number, body: { decision: 'confirm' | 'dismiss'; reviewer: string; notes: string; provisions: string[] }) =>
+        workflowPost(`/cases/${caseId}/review`, body),
+
+    sanctionCase: (caseId: number, body: { decision: 'approve' | 'return' | 'reject'; officer: string; designation: string; notes: string }) =>
+        workflowPost(`/cases/${caseId}/sanction`, body),
+
+    getReferrals: async (department?: string, status?: string): Promise<StatsResponse<CaseReferral>> => {
+        try {
+            const params = new URLSearchParams();
+            if (department) params.set('department', department);
+            if (status) params.set('status', status);
+            const response = await fetch(`${API_BASE_URL}/referrals?${params.toString()}`, { headers: authHeaders() });
+            const data = await response.json().catch(() => null);
+            return response.ok && data ? data : { error: true, data: [] };
+        } catch {
+            return { error: true, data: [] };
+        }
+    },
+
+    updateReferral: (referralId: number, body: { status: 'acknowledged' | 'action_taken' | 'declined'; officer: string; reference?: string; notes?: string }) =>
+        workflowPost(`/referrals/${referralId}`, body),
 
     getDistrictStats: async (): Promise<StatsResponse<DistrictStat>> => {
         try {
@@ -600,14 +634,15 @@ export const api = {
         }
     },
 
-    getLegalReference: async (): Promise<StatsResponse<LegalMatch>> => {
+    getLegalReference: async (): Promise<LegalReferenceResponse> => {
+        const none: LegalReferenceResponse = { error: true, data: [], departments: [] };
         try {
             const response = await fetch(`${API_BASE_URL}/legal-reference`);
-            const data = (await response.json().catch(() => null)) as StatsResponse<LegalMatch> | null;
-            if (!response.ok || !data) return { error: true, data: [] };
+            const data = (await response.json().catch(() => null)) as LegalReferenceResponse | null;
+            if (!response.ok || !data) return none;
             return data;
         } catch {
-            return { error: true, data: [] };
+            return none;
         }
     },
 
@@ -888,4 +923,267 @@ export interface PipelineConfig {
     cluster_similarity_threshold: number;
     campaign_min_members: number;
     human_review_required: boolean;
+}
+
+// --- Case workflow types ---
+
+export type CaseStage = 'review' | 'sanction' | 'referred' | 'closed' | 'dismissed' | 'rejected';
+
+export interface WorkflowResult {
+    error: boolean;
+    message?: string;
+    stage?: CaseStage;
+    report_no?: string;
+    referrals?: string[];
+    closed?: boolean;
+}
+
+async function workflowPost(path: string, body: unknown): Promise<WorkflowResult> {
+    try {
+        const response = await fetch(`${API_BASE_URL}${path}`, {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+        });
+        const data = (await response.json().catch(() => null)) as WorkflowResult | null;
+        if (!response.ok || !data) return { error: true, message: data?.message || `Request failed (${response.status})` };
+        return data;
+    } catch {
+        return { error: true, message: 'Could not reach the backend. Is it running?' };
+    }
+}
+
+export interface LegalProvision {
+    id: string;
+    kind: 'offence' | 'removal' | 'right' | 'note';
+    law: string;
+    section: string;
+    title: string;
+    summary: string;
+    penalty?: string;
+    jurisdiction?: string;
+    categories: string[];
+    keyword_groups: string[];
+    also_requires?: string[];
+    preselect?: boolean;
+    requires_sanction?: boolean;
+    sanction_basis?: string;
+    department?: string;
+    notes?: string;
+    source?: string;
+}
+
+export interface Department {
+    id: string;
+    role: 'sanctioning_authority' | 'referral';
+    name: string;
+    short: string;
+    function: string;
+    action_label?: string;
+    notes?: string;
+}
+
+export interface LegalReferenceResponse {
+    error: boolean;
+    data: LegalProvision[];
+    departments: Department[];
+}
+
+export interface RightRef {
+    id: string;
+    law: string;
+    section: string;
+    title: string;
+    summary: string;
+    notes?: string;
+}
+
+export interface ProvisionRecord {
+    id: string;
+    kind: 'offence' | 'removal';
+    law: string;
+    section: string;
+    title: string;
+    summary?: string;
+    penalty?: string;
+    requires_sanction: boolean;
+    sanction_basis?: string;
+    department: string;
+    source?: string;
+}
+
+export interface CaseFile {
+    id: number;
+    text: string;
+    category: string;
+    confidence: number;
+    language: string | null;
+    username: string | null;
+    platform: string | null;
+    district: string | null;
+    cluster_id: number | null;
+    campaign_flag: number;
+    sarcasm_score: number | null;
+    stage: CaseStage;
+    status: string;
+    outcome: string | null;
+    created_at: string;
+    updated_at: string | null;
+    selected_provisions: ProvisionRecord[];
+    review_queue_id: number | null;
+    priority: 'low' | 'medium' | 'high' | null;
+    decided_by: string | null;
+    decided_at: string | null;
+    decision_notes: string | null;
+}
+
+export interface CaseSource {
+    kind: 'post' | 'comment';
+    author: string | null;
+    url: string | null;
+    parent_url: string | null;
+    parent_text: string | null;
+    posted_at: string | null;
+    captured_at: string | null;
+    language: string | null;
+    page: string | null;
+    page_url: string | null;
+    page_district: string | null;
+}
+
+export interface ReferralPlan {
+    department: string;
+    department_name: string;
+    action: string;
+    action_label?: string;
+    provisions: { id: string; law: string; section: string; title: string }[];
+}
+
+export interface ReportContent {
+    report_no: string;
+    version: number;
+    issued_at: string;
+    classification: string;
+    addressed_to: string;
+    case: { id: number; district: string | null; priority: string | null; cluster_id: number | null; campaign_flag: boolean };
+    evidence: {
+        text: string;
+        language: string | null;
+        author: string | null;
+        platform: string | null;
+        district: string | null;
+        case_created_at: string;
+        kind?: string | null;
+        url?: string | null;
+        parent_url?: string | null;
+        parent_text?: string | null;
+        posted_at?: string | null;
+        captured_at?: string | null;
+        page?: string | null;
+        page_url?: string | null;
+    };
+    evidence_hash: string;
+    assessment: { category: string; confidence: number; sarcasm_score: number | null; note: string };
+    finding: { reviewer: string; text: string };
+    provisions: ProvisionRecord[];
+    rights_weighed: RightRef[];
+    sanction: { required_under_crpc_196: boolean; provisions: string[]; basis: string | null };
+    recommended_referrals: ReferralPlan[];
+    jurisdiction_note?: string;
+    jurisdiction_action?: string;
+}
+
+export interface CaseReport {
+    id: number;
+    report_no: string;
+    version: number;
+    content: ReportContent;
+    evidence_hash: string;
+    created_by: string;
+    created_at: string;
+}
+
+export interface CaseSanction {
+    id: number;
+    decision: 'approve' | 'return' | 'reject';
+    officer: string;
+    designation: string | null;
+    notes: string | null;
+    created_at: string;
+}
+
+export interface CaseReferral {
+    id: number;
+    case_file_id: number;
+    department: string;
+    provisions: { id: string; law: string; section: string; title: string }[];
+    status: 'pending' | 'acknowledged' | 'action_taken' | 'declined';
+    reference: string | null;
+    officer: string | null;
+    notes: string | null;
+    created_at: string;
+    updated_at: string | null;
+    text: string;
+    category: string;
+    district: string | null;
+    username: string | null;
+    platform: string | null;
+    stage: CaseStage;
+    report_no: string | null;
+}
+
+export interface CaseEvent {
+    id: number;
+    action: string;
+    from_stage: string | null;
+    to_stage: string | null;
+    actor: string | null;
+    role: string | null;
+    notes: string | null;
+    details: Record<string, unknown> | null;
+    created_at: string;
+}
+
+export interface CaseDossier {
+    error: false;
+    case: CaseFile;
+    source: CaseSource | null;
+    suggestions: LegalMatch[];
+    rights: RightRef[];
+    reports: CaseReport[];
+    sanctions: CaseSanction[];
+    referrals: CaseReferral[];
+    events: CaseEvent[];
+}
+
+export interface CaseListItem {
+    id: number;
+    text: string;
+    category: string;
+    confidence: number;
+    language: string | null;
+    username: string | null;
+    platform: string | null;
+    district: string | null;
+    created_at: string;
+    updated_at: string | null;
+    outcome: string | null;
+    selected_provisions: ProvisionRecord[];
+    stage: CaseStage;
+    priority: string | null;
+    reviewer: string | null;
+    reviewed_at: string | null;
+    report_no: string | null;
+    referrals: number;
+    referrals_done: number;
+}
+
+export interface WorkflowCounts {
+    review: number;
+    sanction: number;
+    referred: number;
+    closed: number;
+    dismissed: number;
+    rejected: number;
+    referrals_open: number;
 }

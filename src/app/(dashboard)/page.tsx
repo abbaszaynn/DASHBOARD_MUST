@@ -17,8 +17,9 @@ import {
   AlertTriangle,
   ArrowRight,
   Wallet,
+  Stamp,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, WorkflowCounts } from "@/lib/api";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -68,7 +69,7 @@ const AGENTS: AgentCard[] = [
   { n: "02", name: "Classification", state: "Operational", note: "Not yet validated on GB dialects", tone: "ok" },
   { n: "03", name: "Sarcasm", state: "Placeholder", note: "Rule-based, English markers only", tone: "crit", href: "/sarcasm" },
   { n: "04", name: "Clustering", state: "Simplified", note: "Embeddings + cosine, not full ULTRA", tone: "warn", href: "/campaigns" },
-  { n: "05", name: "Legal mapping", state: "Needs validation", note: "Requires advocate sign-off", tone: "warn", href: "/legal-framework" },
+  { n: "05", name: "Legal mapping", state: "Needs validation", note: "Suggests PPC, PECA & ATA provisions; reviewer selects", tone: "warn", href: "/legal-framework" },
   { n: "06", name: "Human review", state: "Enforced", note: "Database constraint, cannot be bypassed", tone: "ok", href: "/review-queue" },
 ];
 
@@ -87,18 +88,21 @@ export default function CommandCenterPage() {
   const [campaigns, setCampaigns] = useState(0);
   const [targets, setTargets] = useState(0);
   const [platformData, setPlatformData] = useState<{ name: string; value: number }[]>([]);
+  const [workflow, setWorkflow] = useState<WorkflowCounts | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [trends, platforms, apify, clusters, queue, monitoring] = await Promise.all([
+        const [trends, platforms, apify, clusters, queue, monitoring, counts] = await Promise.all([
           api.getTrends(),
           api.getPlatformStats(),
           api.getApifyStats(),
           api.getClusters(),
           api.getReviewQueue("open", { limit: 1 }),
           api.getMonitoring(),
+          api.getWorkflowSummary(),
         ]);
+        setWorkflow(counts);
         if (!trends.error) setStats(trends.stats);
         if (!platforms.error) {
           setPlatformData(
@@ -188,6 +192,42 @@ export default function CommandCenterPage() {
           </a>
         ))}
       </div>
+
+      <DashboardCard
+        title="Case outcomes"
+        description="Where every flagged case stands, from review to the department's action."
+        icon={Stamp}
+      >
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { label: "Awaiting review", value: workflow?.review, href: "/review-queue", tone: "text-amber-500" },
+            { label: "Awaiting sanction", value: workflow?.sanction, href: "/sanctions", tone: "text-sky-400" },
+            { label: "With departments", value: workflow?.referred, href: "/referrals", tone: "text-violet-400" },
+            { label: "Closed — action taken", value: workflow?.closed, href: "/referrals", tone: "text-emerald-500" },
+          ].map((s, i) => (
+            <a
+              key={s.label}
+              href={s.href}
+              className="flex items-center gap-3 rounded-md border border-border/50 bg-background/40 p-3 transition-colors hover:border-primary/40"
+            >
+              <span className="font-mono text-[10px] tracking-widest text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
+              <div className="min-w-0">
+                {loading ? (
+                  <Skeleton className="h-7 w-10" />
+                ) : (
+                  <p className={`font-mono text-2xl font-bold tabular-nums ${s.tone}`}>{s.value ?? 0}</p>
+                )}
+                <p className="text-xs text-muted-foreground">{s.label}</p>
+              </div>
+              {i < 3 && <ArrowRight className="ml-auto hidden h-4 w-4 text-muted-foreground/50 lg:block" />}
+            </a>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          {workflow?.dismissed ?? 0} dismissed by a reviewer · {workflow?.rejected ?? 0} refused at sanction. Every
+          decision is named and recorded in the case&apos;s audit trail.
+        </p>
+      </DashboardCard>
 
       {/* The pipeline's own maturity, stated on the landing page rather than
           buried - a reviewer should not have to dig to find what is a placeholder. */}
